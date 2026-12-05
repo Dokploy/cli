@@ -16,6 +16,8 @@ npm install -g @dokploy/cli
 dokploy auth -u https://panel.dokploy.com -t YOUR_API_KEY
 ```
 
+The credentials are saved to `$XDG_CONFIG_HOME/dokploy/config.json` (default `~/.config/dokploy/config.json`), readable only by you. A `config.json` left in the package folder by older versions is still read if the new file does not exist.
+
 ### Option 2: Environment variables
 
 ```bash
@@ -33,6 +35,33 @@ DOKPLOY_API_KEY="YOUR_API_KEY"
 ```
 
 The CLI loads it automatically. Shell environment variables take priority over the `.env` file.
+
+## Profiles
+
+Save several servers or organizations under names and switch between them:
+
+```bash
+dokploy auth -u https://panel.dokploy.com -t KEY_A --profile work
+dokploy auth -u https://other.example.com -t KEY_B --profile home
+
+dokploy profiles list            # all profiles, current marked with *; --json for scripts
+dokploy profiles use home        # make "home" the default
+dokploy profiles current         # profile and URL in effect
+dokploy profiles remove work     # delete a profile
+
+dokploy --profile work project all   # one-off; also works after the command
+DOKPLOY_PROFILE=work dokploy project all
+```
+
+Profile names may contain letters, digits, `.`, `_` and `-` (up to 64 characters). `dokploy auth` without `--profile` saves to `default`, and only makes a profile current if none is current yet. Tokens are never printed by `profiles`.
+
+Credentials are resolved in this order:
+
+1. `--profile <name>` or `DOKPLOY_PROFILE` (the option wins). An unknown name is an error.
+2. `DOKPLOY_URL` together with `DOKPLOY_API_KEY` / `DOKPLOY_AUTH_TOKEN` (environment or `.env`).
+3. The current profile from the config file.
+
+The config file looks like `{ "current": "work", "profiles": { "work": { "url": "...", "token": "..." } } }`. The older `{ "url", "token" }` format is read as profile `default` and converted on the next write.
 
 ## Usage
 
