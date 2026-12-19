@@ -1,7 +1,13 @@
 import axios from "axios";
 import chalk from "chalk";
 import type { Command } from "commander";
-import { getConfigPath, saveAuthConfig } from "../client.js";
+import {
+	assertProfileName,
+	DEFAULT_PROFILE,
+	getConfigPath,
+	getRequestedProfile,
+	saveAuthConfig,
+} from "../client.js";
 import { describeError, printFriendlyError } from "../ui/errors.js";
 import { withSpinner } from "../ui/spinner.js";
 import { canAnimate, color, symbols } from "../ui/style.js";
@@ -25,7 +31,18 @@ export function registerAuthCommand(program: Command) {
 			"-t, --token <token>",
 			"API key from your Dokploy dashboard",
 		)
-		.action(async (opts: { url: string; token: string }) => {
+		.option(
+			"--profile <name>",
+			"Save under this profile name (default: default)",
+		)
+		.action(async (opts: { url: string; token: string; profile?: string }) => {
+			const profile = opts.profile ?? getRequestedProfile() ?? DEFAULT_PROFILE;
+			try {
+				assertProfileName(profile);
+			} catch (error: any) {
+				console.error(chalk.red(error.message));
+				process.exit(1);
+			}
 			const url = opts.url.replace(/\/+$/, "");
 			const pretty = canAnimate();
 
@@ -45,10 +62,14 @@ export function registerAuthCommand(program: Command) {
 						}),
 				);
 
-				saveAuthConfig(url, opts.token);
+				saveAuthConfig(url, opts.token, profile);
 
 				if (!pretty) {
-					console.log(chalk.green("Authenticated successfully."));
+					console.log(
+						chalk.green(
+							`Authenticated successfully. Saved profile '${profile}' to ${getConfigPath()}`,
+						),
+					);
 					return;
 				}
 				const who = describeUser(response.data);
@@ -56,6 +77,7 @@ export function registerAuthCommand(program: Command) {
 					`${color.success(symbols.success)} ${color.strong("Authenticated")}${who ? ` as ${who}` : ""}`,
 				);
 				console.log(color.muted(`  Server       ${url}`));
+				console.log(color.muted(`  Profile      ${profile}`));
 				console.log(color.muted(`  Saved to     ${getConfigPath()}`));
 			} catch (error: any) {
 				if (!pretty) {
