@@ -2,8 +2,9 @@
 
 import { readFileSync } from "node:fs";
 import { program } from "commander";
-import { peekServerUrl } from "./client.js";
+import { peekServerUrl, setProfileOverride } from "./client.js";
 import { registerAuthCommand } from "./commands/auth.js";
+import { registerProfilesCommand } from "./commands/profiles.js";
 import { registerGeneratedCommands } from "./generated/commands.js";
 import { printError } from "./ui/errors.js";
 import { setQuiet, stopSpinner } from "./ui/spinner.js";
@@ -26,6 +27,11 @@ program
 	.action(() => {
 		program.help();
 	});
+
+program.option(
+	"--profile <name>",
+	"Use a saved profile (see 'dokploy profiles'); also DOKPLOY_PROFILE",
+);
 
 program.configureHelp({
 	styleTitle: (str) => color.strong(str),
@@ -53,9 +59,18 @@ program.hook("preAction", (_thisCommand, actionCommand) => {
 });
 
 registerAuthCommand(program);
+registerProfilesCommand(program);
 registerGeneratedCommands(program);
 
 const argv = process.argv.filter((arg) => arg !== "--");
+
+// Resolve --profile before parsing so it also applies to --help output.
+// Program options are recognised before and after the subcommand.
+for (let i = 0; i < argv.length; i++) {
+	const arg = argv[i];
+	if (arg === "--profile") setProfileOverride(argv[i + 1]);
+	else if (arg.startsWith("--profile=")) setProfileOverride(arg.slice(10));
+}
 
 program.parseAsync(argv).catch((err) => {
 	stopSpinner();
