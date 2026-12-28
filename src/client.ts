@@ -1,4 +1,5 @@
 import * as fs from "node:fs";
+import * as os from "node:os";
 import * as path from "node:path";
 import { fileURLToPath } from "node:url";
 import axios, { type AxiosInstance } from "axios";
@@ -10,7 +11,18 @@ import { canAnimate } from "./ui/style.js";
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
-const configPath = path.join(__dirname, "..", "config.json");
+// Legacy location inside the installed package; wiped on upgrade.
+const legacyConfigPath = path.join(__dirname, "..", "config.json");
+
+export function getConfigPath(): string {
+	const base =
+		process.env.XDG_CONFIG_HOME || path.join(os.homedir(), ".config");
+	return path.join(base, "dokploy", "config.json");
+}
+
+function findConfigPath(): string | undefined {
+	return [getConfigPath(), legacyConfigPath].find((p) => fs.existsSync(p));
+}
 
 export interface AuthConfig {
 	token: string;
@@ -49,7 +61,8 @@ export function readAuthConfig(): AuthConfig {
 		return { token: envToken, url: envUrl };
 	}
 
-	if (!fs.existsSync(configPath)) {
+	const configPath = findConfigPath();
+	if (!configPath) {
 		if (canAnimate()) {
 			printFriendlyError({
 				title: "Not connected to a Dokploy server",
@@ -99,16 +112,13 @@ export function peekServerUrl(): string | null {
 		const envToken =
 			process.env.DOKPLOY_API_KEY ?? process.env.DOKPLOY_AUTH_TOKEN;
 		if (envToken && process.env.DOKPLOY_URL) return process.env.DOKPLOY_URL;
-		if (!fs.existsSync(configPath)) return null;
+		const configPath = findConfigPath();
+		if (!configPath) return null;
 		const { url, token } = JSON.parse(fs.readFileSync(configPath, "utf8"));
 		return typeof url === "string" && url && token ? url : null;
 	} catch {
 		return null;
 	}
-}
-
-export function getConfigPath(): string {
-	return configPath;
 }
 
 function activityLabel(endpoint: string): string {
@@ -122,7 +132,11 @@ function activityLabel(endpoint: string): string {
 }
 
 export function saveAuthConfig(url: string, token: string): void {
-	fs.writeFileSync(configPath, JSON.stringify({ url, token }, null, 2));
+	const configPath = getConfigPath();
+	fs.mkdirSync(path.dirname(configPath), { recursive: true });
+	fs.writeFileSync(configPath, JSON.stringify({ url, token }, null, 2), {
+		mode: 0o600,
+	});
 }
 
 export function createClient(): AxiosInstance {
