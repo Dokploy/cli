@@ -55,6 +55,24 @@ describe("saveAuthConfig", () => {
 	});
 });
 
+describe("createClient", () => {
+	const originalEnv = { ...process.env };
+
+	afterEach(() => {
+		process.env = { ...originalEnv };
+	});
+
+	it("should send a dokploy-cli User-Agent header", async () => {
+		process.env.DOKPLOY_URL = "https://test.dokploy.com";
+		process.env.DOKPLOY_API_KEY = "test-key";
+
+		const { createClient } = await import("../src/client.js");
+		const ua = createClient().defaults.headers["User-Agent"];
+
+		expect(ua).toMatch(/^dokploy-cli\/\d+\.\d+\.\d+/);
+	});
+});
+
 describe("getApiErrorMessage", () => {
 	const makeAxiosError = async (data: unknown) => {
 		const { AxiosError } = await import("axios");
